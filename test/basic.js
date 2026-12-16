@@ -5,6 +5,8 @@ const assert = require('node:assert');
 
 const concolor = require('../concolor.js');
 
+const THEME = concolor({ caption: 'b,white', link: 'u,yellow' });
+
 const EXAMPLES = [
   [
     'italic black on green',
@@ -51,9 +53,47 @@ const EXAMPLES = [
     () => concolor`Hello ${'World'}(b,black/green)`,
     'Hello \x1b[1;30;42mWorld\x1b[0m',
   ],
+  [
+    'all ANSI styles',
+    () =>
+      concolor`${1}(b)${2}(f)${3}(i)${4}(u)${5}(l)${6}(h)${7}(n)${8}(c)${9}(s)`,
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `\x1b[${n}m${n}\x1b[0m`).join(''),
+  ],
+  [
+    'several interpolations, one unstyled',
+    () =>
+      concolor`on ${'host'}(black/white) to ${'SERVER'}(n,b,red) ${'abc'} end`,
+    'on \x1b[30;47mhost\x1b[0m to \x1b[7;1;31mSERVER\x1b[0m abc end',
+  ],
+  [
+    'tag factory as template tag',
+    () => concolor('b,yellow/red')`test1 ${'text2'} text3`,
+    '\x1b[1;33;41mtest1 text2 text3\x1b[0m',
+  ],
+  [
+    'tag factory as function',
+    () => concolor('b,yellow/red')('test1'),
+    '\x1b[1;33;41mtest1\x1b[0m',
+  ],
+  [
+    'tag factory ignores extra arguments',
+    () => concolor('red', 'ignored')('test1'),
+    '\x1b[31mtest1\x1b[0m',
+  ],
+  [
+    'theme as template tag',
+    () =>
+      THEME`${{ caption: 'Caption' }} and ${{ link: 'http://metarhia.com' }}`,
+    '\x1b[1;37mCaption\x1b[0m and \x1b[4;33mhttp://metarhia.com\x1b[0m',
+  ],
+  [
+    'theme as functions',
+    () => THEME.caption('Caption'),
+    '\x1b[1;37mCaption\x1b[0m',
+  ],
 ];
 
-test('basic styling examples', async (t) => {
+test('styling examples', async (t) => {
   for (const [name, render, expected] of EXAMPLES) {
     await t.test(name, () => {
       assert.strictEqual(render(), expected);
@@ -61,121 +101,12 @@ test('basic styling examples', async (t) => {
   }
 });
 
-test('style examples', async (t) => {
-  await t.test('all ANSI styles', () => {
-    const result = concolor`
-      ${'b for bold'}(b),
-      ${'f for faint'}(f),
-      ${'i for italic'}(i),
-      ${'u for underline'}(u),
-      ${'l for blink slow'}(l),
-      ${'h for blink rapid'}(h),
-      ${'n for negative'}(n)
-      ${'s for strikethrough'}(s)`;
-
-    assert(typeof result === 'string');
-    assert(result.includes('b for bold'));
-    assert(result.includes('f for faint'));
-    assert(result.includes('i for italic'));
-    assert(result.includes('u for underline'));
-    assert(result.includes('l for blink slow'));
-    assert(result.includes('h for blink rapid'));
-    assert(result.includes('n for negative'));
-    assert(result.includes('s for strikethrough'));
-  });
-});
-
-test('complex examples', async (t) => {
-  await t.test('complex styling with variables', () => {
-    const result = concolor`
-      Client on ${'192.168.1.1'}(black/white)
-      connected to ${'SERVER'}(n,b,red)
-      at ${new Date().toUTCString()}(i,b,blue)
-      and variable with no style: ${'abc'}
-    `;
-
-    assert(typeof result === 'string');
-    assert(result.includes('Client on'));
-    assert(result.includes('192.168.1.1'));
-    assert(result.includes('connected to'));
-    assert(result.includes('SERVER'));
-    assert(result.includes('and variable with no style:'));
-    assert(result.includes('abc'), 'unstyled interpolation should be included');
-    assert(result.includes('\x1b[0m'));
-  });
-
-  await t.test('unstyled interpolations are preserved', () => {
-    const result = concolor`plain ${'value'} end`;
-    assert.strictEqual(result, 'plain value end');
-  });
-});
-
-test('semantic template tags', async (t) => {
-  await t.test('custom tag functions', () => {
-    const warn = concolor('b,yellow');
-    const err = concolor('b,yellow/red');
-    const inf = concolor('i,white');
-
-    const result1 = warn`test1 ${'text2'} text3`;
-    const result2 = err`test4 ${'text5'} text6`;
-    const result3 = inf`test7 ${'text8'} text9`;
-
-    assert(typeof result1 === 'string');
-    assert(typeof result2 === 'string');
-    assert(typeof result3 === 'string');
-    assert(result1.includes('test1 text2 text3'));
-    assert(result2.includes('test4 text5 text6'));
-    assert(result3.includes('test7 text8 text9'));
-  });
-});
-
-test('tag as function', async (t) => {
-  await t.test('direct function calls', () => {
-    const warn = concolor('b,yellow');
-    const err = concolor('b,yellow/red');
-    const inf = concolor('i,white');
-
-    const result1 = warn(`test1 ${'text2'} text3`);
-    const result2 = err(`test4 ${'text5'} text6`);
-    const result3 = inf(`test7 ${'text8'} text9`);
-
-    assert(typeof result1 === 'string');
-    assert(typeof result2 === 'string');
-    assert(typeof result3 === 'string');
-    assert(result1.includes('test1 text2 text3'));
-    assert(result2.includes('test4 text5 text6'));
-    assert(result3.includes('test7 text8 text9'));
-  });
-});
-
-test('themes', async (t) => {
-  await t.test('theme creation and usage', () => {
-    const theme = concolor({
-      caption: 'b,white',
-      text: 'green',
-      link: 'u,yellow',
-    });
-
-    const result = theme`  ${{ caption: 'Caption' }}
-      ${{ text: 'Here is a text' }}
-      ${{ link: 'http://metarhia.com' }}`;
-
-    assert(typeof result === 'string');
-    assert(result.includes('Caption'));
-    assert(result.includes('Here is a text'));
-    assert(result.includes('http://metarhia.com'));
-  });
-
-  await t.test('theme as functions', () => {
-    const theme = concolor({
-      caption: 'b,white',
-      text: 'green',
-      link: 'u,yellow',
-    });
-
-    const result = theme.caption('Caption example');
-    assert(typeof result === 'string');
-    assert(result.includes('Caption example'));
-    assert(result.includes('\x1b[0m'));
-  });
+test('styled values of any type', () => {
+  const object = { key: 'value' };
+  const fn = () => 'function';
+  const values = ['', 123, true, false, null, undefined, object, [1, 2, 3], fn];
+  for (const value of values) {
+    const result = concolor`Value: ${value}(red)`;
+    assert.strictEqual(result, `Value: \x1b[31m${value}\x1b[0m`);
+  }
 });
