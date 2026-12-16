@@ -30,8 +30,6 @@ const ANSI = [
 
 const ANSI_CODES = new Map(ANSI.map((a, i) => [a, i + 1]));
 
-const esc = (codes, s) => `\x1b[${codes}m${s}\x1b[0m`;
-
 const parsed = new Map();
 
 const parse = (styles) => {
@@ -51,16 +49,12 @@ const parse = (styles) => {
   return codes;
 };
 
-const stylize = (codes, s) => (codes ? esc(codes, s) : s);
+const stylize = (codes, s) => (codes ? `\x1b[${codes}m${s}\x1b[0m` : s);
 
-const interleave = (result, val, str) => {
-  result.push(val, str);
-};
-
-const render = (strings, values, push = interleave) => {
+const render = (strings, values, format = (val, str) => [val, str]) => {
   const result = [strings[0]];
   for (let i = 0; i < values.length; i++) {
-    push(result, values[i], strings[i + 1]);
+    result.push(...format(values[i], strings[i + 1]));
   }
   return result.join('');
 };
@@ -75,13 +69,11 @@ const tag =
 
 const theme = (tags) => {
   const styles = (strings, ...values) =>
-    render(strings, values, (result, val, str) => {
-      if (typeof val !== 'object' || val === null) {
-        interleave(result, val, str);
-        return;
-      }
-      for (const name in val) result.push(styles[name](val[name]));
-      result.push(str);
+    render(strings, values, (val, str) => {
+      if (typeof val !== 'object' || val === null) return [val, str];
+      const parts = [];
+      for (const name in val) parts.push(styles[name](val[name]));
+      return [...parts, str];
     });
   for (const name in tags) {
     // defineProperty: assignment throws for Function's read-only name/length
@@ -102,14 +94,11 @@ const concolor = (strings, ...values) => {
   if (!Array.isArray(strings)) {
     return theme(strings);
   }
-  return render(strings, values, (result, val, str) => {
+  return render(strings, values, (val, str) => {
     const end = str.startsWith('(') ? str.indexOf(')') : -1;
-    if (end === -1) {
-      interleave(result, val, str);
-      return;
-    }
+    if (end === -1) return [val, str];
     const codes = parse(str.slice(1, end));
-    result.push(stylize(codes, val), str.slice(end + 1));
+    return [stylize(codes, val), str.slice(end + 1)];
   });
 };
 
