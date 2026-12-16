@@ -2,6 +2,8 @@
   "compilerOptions": {
     "target": "ESNext",
     "module": "nodenext",
+    "module": "NodeNext",
+    "types": ["node"],
     "strict": true,
     "noEmit": true,
     "preserveWatchOutput": true
